@@ -155,7 +155,14 @@ Other scripts:
 - `npm run generate`: rebuilds Arambh from seed 2027 (add `--event-day` to also simulate check-ins)
 - `npm run import`: reloads the xlsx
 
-**Deploy:** set `DATABASE_URL` to a Supabase Postgres connection string. The same `db/*.sql` files run there and both workspaces are seeded on the first request. Host `server/app.ts` on Vercel (Hono) with the built frontend.
+**Deploy (free): Supabase for the database, Render for the app.**
+1. Create a free Supabase project. Copy the Session pooler connection string (Project Settings, Database).
+2. Locally, set `DATABASE_URL` to that string in `.env`, then run `npm run seed` and `npm run verify`.
+3. Push the repo to GitHub. On Render, create a Web Service from the repo:
+   - Build command: `npm install && npm run build`
+   - Start command: `npm start`
+   - Environment variables: `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`
+4. Render serves the API and the built frontend from one Node process. The free plan sleeps when idle, so the first load can take about a minute.
 
 ## 10. Tools used
 
@@ -164,7 +171,7 @@ Other scripts:
 - Hono (API)
 - PGlite (embedded Postgres, locally) or Supabase Postgres (free plan)
 - Google AI Studio (Gemini, free tier)
-- Vercel (free plan)
+- Render (free plan) for hosting
 - Nothing was reused from templates. The generator, SQL and UI are written for this project.
 
 ## 11. Known limitations

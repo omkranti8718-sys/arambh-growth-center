@@ -70,12 +70,8 @@ async function readonlySql(db: Db, q: string) {
   const s = q.trim().replace(/;+\s*$/, '');
   if (!/^(select|with)\b/i.test(s) || s.includes(';')) throw new Error('Only one SELECT statement is allowed');
   if (/\b(insert|update|delete|drop|alter|create|grant|revoke|truncate|copy|call|do|set|vacuum|analyze|lock|pg_sleep|audit_log|chat_)\w*/i.test(s)) throw new Error('Statement uses a blocked keyword or table');
-  await db.exec('begin transaction read only');
-  try {
-    await db.exec(`set local statement_timeout = '5s'`).catch(() => {});
-    const rows = await db.query(`select * from (${s}) _q limit 200`);
-    return { rows, row_count: rows.length };
-  } finally { await db.exec('rollback'); }
+  const rows = await db.readonlyQuery(`select * from (${s}) _q limit 200`);
+  return { rows, row_count: rows.length };
 }
 
 const YES = /^\s*(yes|y|haan|ha|han|confirm|confirmed|ok|okay|sure|go ahead|do it|create it|save it|please do)\b/i;

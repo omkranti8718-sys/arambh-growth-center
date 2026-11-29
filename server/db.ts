@@ -7,6 +7,8 @@ import path from 'node:path';
 export interface Db {
   query<T = any>(sql: string, params?: unknown[]): Promise<T[]>;
   exec(sql: string): Promise<void>;
+  /** Runs one query inside a read-only transaction on a single connection. */
+  readonlyQuery<T = any>(sql: string): Promise<T[]>;
   close(): Promise<void>;
 }
 
@@ -31,6 +33,14 @@ async function open(): Promise<Db> {
     return {
       async query(sql, params) { return (await pool.query(sql, params as any[])).rows; },
       async exec(sql) { await pool.query(sql); },
+      async readonlyQuery(sql) {
+        const client = await pool.connect();
+        try {
+          await client.query('begin transaction read only');
+          await client.query(`set local statement_timeout = '5s'`);
+          return (await client.query(sql)).rows;
+        } finally { await client.query('rollback').catch(() => {}); client.release(); }
+      },
       async close() { await pool.end(); },
     };
   }
@@ -47,6 +57,12 @@ async function open(): Promise<Db> {
   return {
     async query(sql, params) { return (await pg.query(sql, params as any[])).rows as any[]; },
     async exec(sql) { await pg.exec(sql); },
+    async readonlyQuery(sql) {
+      return pg.transaction(async (tx) => {
+        await tx.exec('set transaction read only');
+        return (await tx.query(sql)).rows as any[];
+      });
+    },
     async close() { await pg.close(); },
   };
 }
