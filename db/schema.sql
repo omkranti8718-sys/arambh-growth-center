@@ -30,7 +30,8 @@ create table if not exists targets (
   registration_goal integer,
   unique_external_visitors_goal integer,
   marketing_budget_inr bigint,
-  target_version text not null
+  target_version text not null,
+  scenario text not null default 'base'  -- 'base' or 'stretch'
 );
 
 create table if not exists campaigns (
@@ -153,6 +154,11 @@ create table if not exists checkins (
 create index if not exists checkins_ws on checkins(workspace_id, occurred_at);
 
 -- Sub-units used for drill-downs (simulated Arambh data).
+alter table targets add column if not exists scenario text not null default 'base';
+alter table campaigns add column if not exists target_regs integer;      -- plan from the strategy model
+alter table campaigns add column if not exists target_attendees integer;
+alter table registrations add column if not exists showup_group text; -- treated, holdout (Show-up Engine test)
+
 create table if not exists chapters (
   workspace_id text not null references workspaces(id) on delete cascade,
   chapter_id text not null,
@@ -175,7 +181,6 @@ create table if not exists fellows (
   cohort text,
   weeks_active integer,
   regs integer,
-  verified_regs integer,
   duplicate_signups integer,
   primary key (workspace_id, fellow_id)
 );

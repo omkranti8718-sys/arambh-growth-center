@@ -132,14 +132,15 @@ end
 $$;
 
 -- Target version in force at the snapshot.
-create or replace function fn_targets_at(p_ws text, p_as_of date)
+drop function if exists fn_targets_at(text, date);
+create or replace function fn_targets_at(p_ws text, p_as_of date, p_scenario text default 'base')
 returns table (target_version text, effective_at timestamptz, identified_external_people_goal integer,
                registration_goal integer, unique_external_visitors_goal integer, marketing_budget_inr bigint)
-language sql stable set enable_nestloop = off as $$
+language sql stable as $$
   select target_version, effective_at, identified_external_people_goal, registration_goal,
          unique_external_visitors_goal, marketing_budget_inr
   from targets
-  where workspace_id = p_ws and effective_at < fn_cutoff(p_as_of)
+  where workspace_id = p_ws and effective_at < fn_cutoff(p_as_of) and scenario = coalesce(p_scenario, 'base')
   order by effective_at desc, row_id desc
   limit 1
 $$;
@@ -299,4 +300,58 @@ returns jsonb language sql stable set enable_nestloop = off as $$
     'registrations_non_external', (select count(*) from (select distinct on (registration_id) * from registrations where workspace_id = p_ws and registered_at < fn_cutoff(p_as_of) order by registration_id, row_id) r
         join (select distinct on (person_id) person_id, person_type from people where workspace_id = p_ws order by person_id, row_id) p using (person_id) where p.person_type <> 'external')
   )
+$$;
+
+-- Sub-units with live registration counts (people.sub_unit_id links a person to a
+-- chapter, fellow or location). Returns a JSON array.
+create or replace function fn_subunit_counts(p_ws text, p_as_of date, p_sub_type text)
+returns table (sub_unit_id text, regs bigint, confirmed bigint, attended bigint)
+language sql stable set enable_nestloop = off as $$
+  select p.sub_unit_id, count(r.registration_id), count(*) filter (where r.status = 'confirmed'), count(a.person_id)
+  from fn_regs(p_ws, p_as_of) r
+  join (select distinct on (person_id) person_id, sub_unit_type, sub_unit_id from people
+        where workspace_id = p_ws order by person_id, row_id) p on p.person_id = r.person_id
+  left join fn_attendees(p_ws, p_as_of) a on a.person_id = r.person_id
+  where p.sub_unit_type = p_sub_type
+  group by p.sub_unit_id
+$$;
+
+create or replace function fn_subunits(p_ws text, p_as_of date, p_type text)
+returns jsonb language plpgsql stable set enable_nestloop = off as $$
+declare res jsonb;
+begin
+  if p_type = 'applications' then
+    select coalesce(jsonb_agg(x order by x->>'stage'), '[]'::jsonb) into res from (
+      select jsonb_build_object('stage', stage, 'count', count(*)) x
+      from startup_applications where workspace_id = p_ws and applied_at < fn_cutoff(p_as_of) group by stage) s;
+  elsif p_type = 'chapters' then
+    select coalesce(jsonb_agg(to_jsonb(c) || jsonb_build_object('regs', coalesce(s.regs,0), 'confirmed', coalesce(s.confirmed,0), 'attended', coalesce(s.attended,0)) order by c.chapter_id), '[]') into res
+    from chapters c left join fn_subunit_counts(p_ws, p_as_of, 'chapter') s on s.sub_unit_id = c.chapter_id where c.workspace_id = p_ws;
+  elsif p_type = 'fellows' then
+    select coalesce(jsonb_agg(to_jsonb(f) || jsonb_build_object('regs', coalesce(s.regs,0), 'confirmed', coalesce(s.confirmed,0), 'attended', coalesce(s.attended,0)) order by f.fellow_id), '[]') into res
+    from fellows f left join fn_subunit_counts(p_ws, p_as_of, 'fellow') s on s.sub_unit_id = f.fellow_id where f.workspace_id = p_ws;
+  elsif p_type = 'locations' then
+    select coalesce(jsonb_agg(to_jsonb(l) || jsonb_build_object('regs', coalesce(s.regs,0), 'confirmed', coalesce(s.confirmed,0), 'attended', coalesce(s.attended,0)) order by l.location_id), '[]') into res
+    from locations l left join fn_subunit_counts(p_ws, p_as_of, 'location') s on s.sub_unit_id = l.location_id where l.workspace_id = p_ws;
+  else
+    raise exception 'Unknown sub-unit type %', p_type;
+  end if;
+  return res;
+end $$;
+
+-- Show-up Engine test: confirm rate (and show rate once there are check-ins) for
+-- treated vs holdout registrations.
+create or replace function fn_showup_test(p_ws text, p_as_of date)
+returns jsonb language sql stable set enable_nestloop = off as $$
+  with r as (select r.*, g.showup_group from fn_regs(p_ws, p_as_of) r
+             join (select distinct on (registration_id) registration_id, showup_group from registrations
+                   where workspace_id = p_ws order by registration_id, row_id) g using (registration_id)
+             where g.showup_group is not null),
+  a as (select person_id from fn_attendees(p_ws, p_as_of))
+  select coalesce(jsonb_object_agg(showup_group, jsonb_build_object(
+           'registrations', n, 'confirmed', c, 'attended', att,
+           'confirm_rate', round(c::numeric / nullif(n,0), 4), 'show_rate', round(att::numeric / nullif(n,0), 4))), '{}'::jsonb)
+  from (select showup_group, count(*) n, count(*) filter (where status = 'confirmed') c,
+               count(*) filter (where person_id in (select person_id from a)) att
+        from r group by showup_group) x
 $$;
