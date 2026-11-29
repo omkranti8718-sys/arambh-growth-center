@@ -122,7 +122,7 @@ These rules live in SQL functions (`db/functions.sql`). The dashboard and the an
 
 ## 8. AI analyst design
 
-- **Model:** Gemini (`gemini-2.5-flash`) with function calling, called only from the server. The provider sits behind one small interface in `server/chat.ts`, so it can be swapped.
+- **Model:** Gemini (`gemini-3-flash-preview`) with function calling, called only from the server. The provider sits behind one small interface in `server/chat.ts`, so it can be swapped.
 - **Grounding:** 20 tools. They cover context, funnel, campaign metrics, targets, pacing, time series, period comparison, bottlenecks, insights, flags, projection, reallocation, tasks, sub-units, data quality, read-only SQL, calculate, and the propose / create task and status drafts. The model never does arithmetic itself; `calculate` evaluates it exactly.
 - **Confirm before write:** `propose_task` and `propose_campaign_status` only save a draft, which the UI shows as a card with Confirm and Edit. `create_task` refuses unless the user's latest message is a yes. Saved tasks are marked AI and keep their evidence.
 - **Uncertainty:**
@@ -147,7 +147,7 @@ Create a `.env` file:
 
 ```
 GEMINI_API_KEY=your_key        # free from https://aistudio.google.com
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3-flash-preview
 DATABASE_URL=                  # leave empty locally (embedded Postgres in .pgdata); set a Supabase URL for deploy
 ```
 

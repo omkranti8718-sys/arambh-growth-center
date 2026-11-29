@@ -11,18 +11,33 @@ interface Provider { generate(system: string, contents: Content[], tools: any[])
 
 function gemini(): Provider {
   const key = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  // Try the configured model first; fall back when a model is busy or unavailable.
+  const models = [...new Set([process.env.GEMINI_MODEL || 'gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash-lite'])];
   return {
     async generate(system, contents, tools) {
       if (!key) throw new Error('NO_KEY');
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools }],
-          generationConfig: { temperature: 0.2 } }),
-      });
-      const j: any = await r.json();
-      if (!r.ok) throw new Error(j.error?.message || `Gemini error ${r.status}`);
-      return j.candidates?.[0]?.content?.parts ?? [{ text: 'No answer returned.' }];
+      let last = '';
+      for (let attempt = 0; attempt < models.length * 2; attempt++) {
+        const model = models[attempt % models.length];
+        if (process.env.CHAT_DEBUG) console.log('gemini call', model, 'attempt', attempt);
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+            signal: AbortSignal.timeout(40000),
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools }],
+              generationConfig: { temperature: 0.2 } }),
+          });
+          const j: any = await r.json().catch(() => ({}));
+          if (r.ok) return j.candidates?.[0]?.content?.parts ?? [{ text: 'No answer returned.' }];
+          last = j.error?.message || `Gemini error ${r.status}`;
+          if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error(last);
+        } catch (e: any) {
+          if (/API key|PERMISSION|INVALID_ARGUMENT/i.test(e.message)) throw e;
+          last = e.message;
+        }
+        await new Promise((res) => setTimeout(res, 800 * (attempt + 1)));
+      }
+      throw new Error(last || 'All models failed');
     },
   };
 }

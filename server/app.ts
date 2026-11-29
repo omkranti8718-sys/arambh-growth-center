@@ -146,4 +146,4 @@ app.post('/chat/confirm', async (c) => {
   if (res.saved && b.session_id) await noteConfirmation(db, String(b.session_id), `[I clicked Confirm on draft ${b.draft_id}. Saved: ${JSON.stringify(res.result).slice(0, 300)}]`);
   return c.json(res);
 });
-app.get('/chat/status', (c) => c.json({ has_key: !!process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' }));
+app.get('/chat/status', (c) => c.json({ has_key: !!process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || 'gemini-3-flash-preview' }));
