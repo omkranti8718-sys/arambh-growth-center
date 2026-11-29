@@ -15,10 +15,18 @@ export const KEY_STORAGE = 'agc.gemini_key';
 let dbPromise: Promise<Db> | null = null;
 function getDb(): Promise<Db> {
   dbPromise ??= (async () => {
-    const pg = new PGlite('idb://arambh-growth-center', {
-      parsers: { [types.DATE]: (v: string) => v, [types.INT8]: (v: string) => Number(v), [types.NUMERIC]: (v: string) => Number(v) },
-    });
-    await pg.waitReady;
+    const parsers = { [types.DATE]: (v: string) => v, [types.INT8]: (v: string) => Number(v), [types.NUMERIC]: (v: string) => Number(v) };
+    // Saved in IndexedDB when the browser allows it; otherwise (private windows, blocked storage)
+    // fall back to an in-memory database so the site still works, without keeping edits after reload.
+    let pg: PGlite;
+    try {
+      pg = new PGlite('idb://arambh-growth-center', { parsers });
+      await Promise.race([pg.waitReady, new Promise((_, no) => setTimeout(() => no(new Error('idb timeout')), 15000))]);
+    } catch (e) {
+      console.warn('IndexedDB unavailable, using an in-memory database', e);
+      pg = new PGlite({ parsers });
+      await pg.waitReady;
+    }
     const db: Db = {
       async query(sql, params) { return (await pg.query(sql, params as any[])).rows as any[]; },
       async exec(sql) { await pg.exec(sql); },
