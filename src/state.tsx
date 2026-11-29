@@ -28,7 +28,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [asOf, setAsOfRaw] = useState('');
   const [attribution, setAttributionRaw] = useState<Attribution>(stored('agc.attr', 'registration') as Attribution);
   const [version, setVersion] = useState(0);
-  const [chatOpen, setChatOpen] = useState(stored('agc.chat', 'open') === 'open');
+  const [chatOpen, setChatOpen] = useState(stored('agc.chat', 'closed') === 'open');
 
   useEffect(() => {
     // Load workspaces once. The first request may also seed the database, so retry if the server is not ready.

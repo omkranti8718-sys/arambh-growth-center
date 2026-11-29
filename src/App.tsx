@@ -1,6 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { useApp } from './state';
-import { Info, Badge } from './components/ui';
+import { Badge } from './components/ui';
 import Overview from './pages/Overview';
 import Campaigns from './pages/Campaigns';
 import CampaignDetail from './pages/CampaignDetail';
@@ -27,31 +27,27 @@ function TopBar() {
           <div className="w-7 h-7 rounded-md bg-accent flex items-center justify-center">
             <svg viewBox="0 0 32 32" className="w-5 h-5"><path d="M6 23 L13 14 L18 19 L26 9" stroke="white" strokeWidth="3" fill="none" strokeLinecap="round" /></svg>
           </div>
-          <div className="leading-tight">
-            <div className="text-sm font-semibold">Arambh Growth Center</div>
-            <div className="text-[11px] text-muted">Attendee growth command center</div>
-          </div>
+          <div className="text-sm font-semibold">Arambh Growth Center</div>
         </div>
-        <label className="flex items-center gap-1.5 text-xs text-muted">Workspace
+        <label className="flex items-center gap-1.5 text-xs text-muted">
           <select className={sel} value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Workspace">
             {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted">As of end of day (IST)
+        <label className="flex items-center gap-1.5 text-xs text-muted">As of
           <input type="date" className={sel} value={asOf} min={workspace?.history_start} max={workspace?.history_end}
             onChange={(e) => e.target.value && setAsOf(e.target.value)} aria-label="Snapshot date" />
         </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted">Attribution <Info k="attribution" />
+        <label className="flex items-center gap-1.5 text-xs text-muted">
           <select className={sel} value={attribution} onChange={(e) => setAttribution(e.target.value as any)} aria-label="Attribution model">
-            <option value="registration">Registration campaign</option>
-            <option value="first_touch">First touch</option>
+            <option value="registration">Attribution: registration</option>
+            <option value="first_touch">Attribution: first touch</option>
           </select>
         </label>
         <div className="flex items-center gap-2 ml-auto">
           {workspace?.simulated ? <Badge tone="indigo">Simulated data</Badge> : <Badge tone="green">Provided dataset</Badge>}
-          <span className="text-xs text-muted">Data as of {asOf} 23:59 IST</span>
           <button onClick={() => setChatOpen(!chatOpen)} className="text-sm font-medium border border-line rounded-md px-3 py-1.5 hover:border-accent hover:text-accent">
-            {chatOpen ? 'Hide analyst' : 'Ask the analyst'}
+            {chatOpen ? 'Close analyst' : 'Ask AI analyst'}
           </button>
         </div>
       </div>

@@ -11,5 +11,5 @@
 }
 
 html, body { background: var(--color-paper); color: var(--color-ink); }
-body { font-feature-settings: "tnum" 1; }
+body { font-feature-settings: "tnum" 1; font-size: 15px; line-height: 1.5; }
 .num { font-variant-numeric: tabular-nums; }

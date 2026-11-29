@@ -6,6 +6,7 @@ import * as A from './analytics.js';
 import * as E from './editor.js';
 import { importCampusFest, CAMPUSFEST } from './seed/campusfest.js';
 import { generateArambh, ARAMBH } from './seed/arambh.js';
+import { chat, confirmDraft, noteConfirmation } from './chat.js';
 
 export const app = new Hono().basePath('/api');
 
@@ -132,3 +133,17 @@ app.post('/reset', async (c) => {
   A.bumpDataVersion();
   return c.json({ ok: true, workspace: ws });
 });
+
+// ---- AI analyst ----
+app.post('/chat', async (c) => {
+  const b = await c.req.json();
+  if (!b.message?.trim()) throw new E.HttpError(400, 'message is required');
+  return c.json(await chat(await getDb(), await ctxFrom(c), String(b.session_id || 'default'), String(b.message).slice(0, 2000)));
+});
+app.post('/chat/confirm', async (c) => {
+  const b = await c.req.json(); const db = await getDb(); const ctx = await ctxFrom(c);
+  const res: any = await confirmDraft(db, ctx.ws, String(b.draft_id), b.edits);
+  if (res.saved && b.session_id) await noteConfirmation(db, String(b.session_id), `[I clicked Confirm on draft ${b.draft_id}. Saved: ${JSON.stringify(res.result).slice(0, 300)}]`);
+  return c.json(res);
+});
+app.get('/chat/status', (c) => c.json({ has_key: !!process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' }));

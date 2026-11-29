@@ -1,3 +1,4 @@
+import 'dotenv/config';
 // Local server: serves the API and, after `npm run build`, the built frontend.
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';

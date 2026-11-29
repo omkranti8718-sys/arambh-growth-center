@@ -14,17 +14,16 @@ export default function Diagnose() {
   const [kind, setKind] = useState('');
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   if (ins.error) return <ErrorBox error={ins.error} />;
-  const list = (ins.data ?? []).filter((i) => !kind || i.kind === kind);
+  const list = (ins.data ?? []).filter((i) => (kind ? i.kind === kind : i.severity !== 'info'));
   const owner = (cid: string | null) => camps?.find((c) => c.campaign_id === cid)?.owner_name ?? '';
   return (
     <div className="space-y-4">
       <PageHeader title="Diagnose">
-        <span className="text-xs text-muted">Every insight is computed by code from the current data. The numbers it rests on are shown with it.</span>
       </PageHeader>
       <div className="grid 2xl:grid-cols-[1fr_400px] gap-4 items-start">
         <Card title={`Insights (${list.length})`} actions={
           <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filter insights">
-            <option value="">All types</option>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <option value="">Important only</option>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>}>
           {!ins.data ? <Loading what="insights" /> : (
             <ul className="space-y-2">

@@ -15,7 +15,6 @@ export default function Decisions() {
   return (
     <div className="space-y-4">
       <PageHeader title="Decisions">
-        <span className="text-xs text-muted">Scale, change or stop for each campaign, from the editable rules below. {data.flags.note}</span>
       </PageHeader>
 
       <Card title="Threshold engine" info="flag">

@@ -18,7 +18,6 @@ export default function DataEditor() {
       <PageHeader title="Data editor">
         <ResetButton />
       </PageHeader>
-      <p className="text-sm text-muted">Every change saves to the database, recomputes the analytics and the analyst's answers right away, and is written to the audit log with before and after values. {workspace?.kind === 'provided' ? 'Use "Reset to original data" to reload the provided xlsx.' : 'Use "Regenerate" to rebuild the simulated data from its seed.'}</p>
       <div className="flex gap-1 border-b border-line">
         {([['table', 'Edit tables'], ['actions', 'Quick actions'], ['audit', 'Audit log']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === k ? 'border-accent text-accent font-medium' : 'border-transparent text-muted'}`}>{l}</button>
