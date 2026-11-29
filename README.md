@@ -3,7 +3,7 @@
 Command center for the growth team of **Arambh 2027**, a 1-day entrepreneurship summit at IIT Bombay, Powai, Mumbai (Saturday 6 Feb 2027).
 RISA Labs Growth APM assignment, **Challenge A: Attendee Growth**. Owner: Niharika (B.Tech, IIT Bombay).
 
-- Live link: _to be added after deploy_
+- Live link: https://omkranti8718-sys.github.io/arambh-growth-center/ (first visit takes about 20 seconds while the database is set up in your browser; the AI analyst asks for a free Gemini API key)
 - Strategy deck (Part 1): `docs/Arambh_2027_Strategy.pdf`
 
 It has four parts: an analytics dashboard, campaign and task management, a threshold engine (scale / change / stop), and an AI Growth Analyst that answers from the live database through tool calls.
@@ -155,14 +155,10 @@ Other scripts:
 - `npm run generate`: rebuilds Arambh from seed 2027 (add `--event-day` to also simulate check-ins)
 - `npm run import`: reloads the xlsx
 
-**Deploy (free): Supabase for the database, Render for the app.**
-1. Create a free Supabase project. Copy the Session pooler connection string (Project Settings, Database).
-2. Locally, set `DATABASE_URL` to that string in `.env`, then run `npm run seed` and `npm run verify`.
-3. Push the repo to GitHub. On Render, create a Web Service from the repo:
-   - Build command: `npm install && npm run build`
-   - Start command: `npm start`
-   - Environment variables: `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`
-4. Render serves the API and the built frontend from one Node process. The free plan sleeps when idle, so the first load can take about a minute.
+**Live version (GitHub Pages, free):** `npm run deploy:pages` builds a static version and publishes it to the `gh-pages` branch.
+- In this version the whole API runs inside the browser. The same Hono app and SQL run on PGlite (Postgres in WebAssembly), saved in IndexedDB, so each visitor's edits persist in their own browser.
+- The AI analyst calls Gemini from the browser with a key the visitor pastes, which is stored only in that browser.
+- For a shared database instead, run the Node server (`npm start`) with `DATABASE_URL` set to a Supabase Postgres URL.
 
 ## 10. Tools used
 

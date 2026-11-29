@@ -1,8 +1,7 @@
 // Loads the provided CampusFest 2025 xlsx into workspace 'campusfest'.
 // Rows are loaded as given: duplicate source IDs are kept in the raw tables and
 // removed only inside the analytics functions.
-import XLSX from 'xlsx';
-import fs from 'node:fs';
+import * as XLSX from 'xlsx';
 import type { Db } from '../db.js';
 import { bulkInsert, serialToIst, serialToDate, blank, clearWorkspace } from './util.js';
 import { seedRules } from './rules.js';
@@ -15,8 +14,9 @@ function sheet(wb: XLSX.WorkBook, name: string): Record<string, any>[] {
   return XLSX.utils.sheet_to_json(ws, { defval: null, raw: true });
 }
 
-export async function importCampusFest(db: Db, xlsxPath: string, opts: { keepTasks?: boolean } = {}) {
-  const wb = XLSX.read(fs.readFileSync(xlsxPath));
+/** data: the raw bytes of Attendee_Dataset.xlsx */
+export async function importCampusFest(db: Db, data: ArrayBuffer | Uint8Array, opts: { keepTasks?: boolean } = {}) {
+  const wb = XLSX.read(data);
   const ws = CAMPUSFEST;
   const ev = sheet(wb, 'Event')[0];
 

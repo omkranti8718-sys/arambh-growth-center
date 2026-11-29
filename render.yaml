@@ -1,0 +1,16 @@
+# One-click deploy on Render (free plan). Render reads this file from the repo.
+services:
+  - type: web
+    name: arambh-growth-center
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_API_KEY
+        sync: false

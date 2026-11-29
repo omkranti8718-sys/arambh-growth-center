@@ -76,7 +76,7 @@ export default function App() {
           ))}</ul>
         </nav>
         <main className="flex-1 min-w-0 p-4 md:p-6 pb-20 md:pb-6">
-          {!asOf ? <div className="text-sm text-muted">Loading workspaces…</div> : (
+          {!asOf ? <div className="text-sm text-muted">{import.meta.env.VITE_STATIC === '1' ? 'Setting up the database in your browser. First visit only, about 20 seconds…' : 'Loading workspaces…'}</div> : (
             <Routes>
               <Route path="/" element={<Overview />} />
               <Route path="/campaigns" element={<Campaigns />} />

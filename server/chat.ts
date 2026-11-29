@@ -3,6 +3,7 @@
 import type { Db } from './db.js';
 import * as A from './analytics.js';
 import { insertRow, updateRow } from './editor.js';
+import { runtime } from './runtime.js';
 
 // ---------- provider (swappable) ----------
 type Part = { text?: string; functionCall?: { name: string; args: any }; functionResponse?: { name: string; response: any } };
@@ -10,16 +11,16 @@ type Content = { role: 'user' | 'model'; parts: Part[] };
 interface Provider { generate(system: string, contents: Content[], tools: any[]): Promise<Part[]> }
 
 function gemini(): Provider {
-  const key = process.env.GEMINI_API_KEY;
+  const key = runtime().env('GEMINI_API_KEY');
   // Try the configured model first; fall back when a model is busy or unavailable.
-  const models = [...new Set([process.env.GEMINI_MODEL || 'gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash-lite'])];
+  const models = [...new Set([runtime().env('GEMINI_MODEL') || 'gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash-lite'])];
   return {
     async generate(system, contents, tools) {
       if (!key) throw new Error('NO_KEY');
       let last = '';
       for (let attempt = 0; attempt < models.length * 2; attempt++) {
         const model = models[attempt % models.length];
-        if (process.env.CHAT_DEBUG) console.log('gemini call', model, 'attempt', attempt);
+        if (runtime().env('CHAT_DEBUG')) console.log('gemini call', model, 'attempt', attempt);
         try {
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },

@@ -56,7 +56,7 @@ export default function ChatPanel({ docked }: { docked?: boolean }) {
         </div>
         <button className="text-xs text-muted hover:text-ink" onClick={reset}>New chat</button>
       </div>
-      {!hasKey && <div className="m-3 text-xs bg-slate-50 border border-line rounded p-2">No Gemini key yet. Add GEMINI_API_KEY to .env and restart the server.</div>}
+      {!hasKey && <KeyBox onSaved={() => setHasKey(true)} />}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
         {msgs.length === 0 && (
           <div className="text-sm text-muted">Ask about targets, campaigns, problems or what to do next. I only answer from this workspace's data.</div>
@@ -78,6 +78,19 @@ export default function ChatPanel({ docked }: { docked?: boolean }) {
       </div>
       {docked && null}
     </div>
+  );
+}
+
+function KeyBox({ onSaved }: { onSaved: () => void }) {
+  const [k, setK] = useState('');
+  if (import.meta.env.VITE_STATIC !== '1') {
+    return <div className="m-3 text-xs bg-slate-50 border border-line rounded p-2">No Gemini key yet. Add GEMINI_API_KEY to .env and restart the server.</div>;
+  }
+  return (
+    <form className="m-3 text-xs bg-slate-50 border border-line rounded p-2 space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (!k.trim()) return; try { localStorage.setItem('agc.gemini_key', k.trim()); } catch { /* ignore */ } onSaved(); }}>
+      <div>The analyst needs a free Gemini API key (aistudio.google.com). It is saved only in this browser.</div>
+      <div className="flex gap-2"><input className={`${inputCls} flex-1`} type="password" placeholder="Paste Gemini API key" value={k} onChange={(e) => setK(e.target.value)} aria-label="Gemini API key" /><Button small kind="primary" type="submit">Save</Button></div>
+    </form>
   );
 }
 

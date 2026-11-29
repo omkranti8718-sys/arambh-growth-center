@@ -6,7 +6,7 @@ import { generateArambh } from '../server/seed/arambh.js';
 
 const db = await getDb();
 await applySchema(db);
-await importCampusFest(db, path.resolve('data/Attendee_Dataset.xlsx'));
+await importCampusFest(db, (await import('node:fs')).readFileSync(path.resolve('data/Attendee_Dataset.xlsx')));
 console.log('CampusFest 2025 loaded');
 console.log('Arambh 2027 generated', await generateArambh(db, { seed: 2027 }));
 await db.close();

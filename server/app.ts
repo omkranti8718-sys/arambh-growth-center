@@ -1,7 +1,6 @@
 // HTTP API. The same app runs on Node locally (server/index.ts) and on Vercel (api/).
 import { Hono } from 'hono';
-import path from 'node:path';
-import { getDb, applySchema } from './db.js';
+import { runtime } from './runtime.js';
 import * as A from './analytics.js';
 import * as E from './editor.js';
 import { importCampusFest, CAMPUSFEST } from './seed/campusfest.js';
@@ -15,14 +14,14 @@ let ready: Promise<void> | null = null;
 async function ensureReady() {
   ready ??= (async () => {
     const db = await getDb();
-    await applySchema(db);
+    await runtime().applySchema(db);
     const ws = await db.query(`select id from workspaces`);
-    if (!ws.find((w: any) => w.id === CAMPUSFEST)) await importCampusFest(db, xlsxPath());
+    if (!ws.find((w: any) => w.id === CAMPUSFEST)) await importCampusFest(db, await runtime().loadDataset());
     if (!ws.find((w: any) => w.id === ARAMBH)) await generateArambh(db, { seed: 2027 });
   })().catch((e) => { ready = null; throw e; });
   return ready;
 }
-const xlsxPath = () => process.env.DATASET_PATH || path.resolve(process.cwd(), 'data/Attendee_Dataset.xlsx');
+const getDb = () => runtime().getDb();
 
 app.use('*', async (c, next) => { await ensureReady(); await next(); });
 
@@ -127,7 +126,7 @@ app.get('/audit', async (c) => c.json(await E.getAudit(await getDb(), (await ctx
 app.post('/reset', async (c) => {
   const db = await getDb(); const ws = c.req.query('ws') || CAMPUSFEST;
   const b = await c.req.json().catch(() => ({}));
-  if (ws === CAMPUSFEST) await importCampusFest(db, xlsxPath());
+  if (ws === CAMPUSFEST) await importCampusFest(db, await runtime().loadDataset());
   else if (ws === ARAMBH) await generateArambh(db, { seed: Number(b.seed) || 2027, simulateEventDay: !!b.simulate_event_day });
   else throw new E.HttpError(400, 'Unknown workspace');
   A.bumpDataVersion();
@@ -146,4 +145,4 @@ app.post('/chat/confirm', async (c) => {
   if (res.saved && b.session_id) await noteConfirmation(db, String(b.session_id), `[I clicked Confirm on draft ${b.draft_id}. Saved: ${JSON.stringify(res.result).slice(0, 300)}]`);
   return c.json(res);
 });
-app.get('/chat/status', (c) => c.json({ has_key: !!process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || 'gemini-3-flash-preview' }));
+app.get('/chat/status', (c) => c.json({ has_key: !!runtime().env('GEMINI_API_KEY'), model: runtime().env('GEMINI_MODEL') || 'gemini-3-flash-preview' }));
