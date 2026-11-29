@@ -8,6 +8,8 @@
 --   5. Attendance: distinct external person_id with an admitted + verified check-in.
 --   6. Internal, staff and test people are excluded from external KPIs.
 --   7. Walk-ins attend without a registration; they are unattributed.
+-- Note: functions set enable_nestloop = off. The planner badly underestimates rows after
+-- the dedupe step and picks nested loops; hash joins are always fine at this data size.
 
 create or replace function fn_cutoff(p_as_of date) returns timestamptz
 language sql immutable as $$
@@ -18,19 +20,26 @@ $$;
 create or replace function fn_people(p_ws text, p_as_of date)
 returns table (person_id text, person_type text, first_seen_at timestamptz, first_touch_source text,
                first_campaign_id text, sub_unit_type text, sub_unit_id text)
-language sql stable as $$
+language plpgsql stable rows 5000 set enable_nestloop = off as $$
+#variable_conflict use_column
+begin
+  return query
   select distinct on (p.person_id) p.person_id, p.person_type, p.first_seen_at, p.first_touch_source,
          p.first_campaign_id, p.sub_unit_type, p.sub_unit_id
   from people p
   where p.workspace_id = p_ws and p.first_seen_at < fn_cutoff(p_as_of)
-  order by p.person_id, p.row_id
+  order by p.person_id, p.row_id;
+end
 $$;
 
 -- Deduped interactions up to the snapshot, joined to person type.
 create or replace function fn_interactions(p_ws text, p_as_of date)
 returns table (interaction_id text, person_id text, person_type text, campaign_id text,
                occurred_at timestamptz, event_type text)
-language sql stable as $$
+language plpgsql stable rows 5000 set enable_nestloop = off as $$
+#variable_conflict use_column
+begin
+  return query
   select i.interaction_id, i.person_id, pp.person_type, i.campaign_id, i.occurred_at, i.event_type
   from (
     select distinct on (interaction_id) *
@@ -39,14 +48,18 @@ language sql stable as $$
     order by interaction_id, row_id
   ) i
   left join (select distinct on (person_id) person_id, person_type from people
-             where workspace_id = p_ws order by person_id, row_id) pp on pp.person_id = i.person_id
+             where workspace_id = p_ws order by person_id, row_id) pp on pp.person_id = i.person_id;
+end
 $$;
 
 -- External registrations created by the snapshot, with the latest status at the snapshot.
 create or replace function fn_regs(p_ws text, p_as_of date)
 returns table (registration_id text, person_id text, reg_campaign_id text, first_campaign_id text,
                registered_at timestamptz, status text, status_at timestamptz)
-language sql stable as $$
+language plpgsql stable rows 5000 set enable_nestloop = off as $$
+#variable_conflict use_column
+begin
+  return query
   with r as (
     select distinct on (registration_id) registration_id, person_id, campaign_id, registered_at
     from registrations
@@ -66,14 +79,18 @@ language sql stable as $$
          coalesce(h.status, 'unknown'), h.effective_at
   from r
   join pp on pp.person_id = r.person_id and pp.person_type = 'external'
-  left join h on h.registration_id = r.registration_id
+  left join h on h.registration_id = r.registration_id;
+end
 $$;
 
 -- Verified external attendees (one row per person) at the snapshot.
 create or replace function fn_attendees(p_ws text, p_as_of date)
 returns table (person_id text, first_admitted_at timestamptz, admission_events bigint,
                reg_campaign_id text, first_campaign_id text, registration_id text, is_walk_in boolean)
-language sql stable as $$
+language plpgsql stable rows 5000 set enable_nestloop = off as $$
+#variable_conflict use_column
+begin
+  return query
   with c as (
     select distinct on (event_id) *
     from checkins
@@ -88,12 +105,13 @@ language sql stable as $$
     where c.result = 'admitted' and c.verification = 'verified'
     group by c.person_id
   ),
-  r as (select * from fn_regs(p_ws, p_as_of))
+  r as materialized (select distinct on (person_id) * from fn_regs(p_ws, p_as_of) order by person_id, registered_at)
   select a.person_id, a.first_admitted_at, a.admission_events, r.reg_campaign_id, pp.first_campaign_id,
          r.registration_id, (r.registration_id is null)
   from a
   join pp on pp.person_id = a.person_id
-  left join lateral (select * from r where r.person_id = a.person_id order by r.registered_at limit 1) r on true
+  left join r on r.person_id = a.person_id;
+end
 $$;
 
 -- Deduped daily marketing rows up to the snapshot date.
@@ -101,19 +119,23 @@ create or replace function fn_daily(p_ws text, p_as_of date)
 returns table (activity_id text, campaign_id text, activity_date date, impressions bigint, clicks bigint,
                reported_reach bigint, landing_page_sessions bigint, registration_starts bigint,
                marketing_spend_inr bigint, platform text)
-language sql stable as $$
+language plpgsql stable rows 5000 set enable_nestloop = off as $$
+#variable_conflict use_column
+begin
+  return query
   select distinct on (activity_id) activity_id, campaign_id, activity_date, impressions, clicks, reported_reach,
          landing_page_sessions, registration_starts, marketing_spend_inr, platform
   from daily_marketing
   where workspace_id = p_ws and activity_date <= p_as_of
-  order by activity_id, row_id
+  order by activity_id, row_id;
+end
 $$;
 
 -- Target version in force at the snapshot.
 create or replace function fn_targets_at(p_ws text, p_as_of date)
 returns table (target_version text, effective_at timestamptz, identified_external_people_goal integer,
                registration_goal integer, unique_external_visitors_goal integer, marketing_budget_inr bigint)
-language sql stable as $$
+language sql stable set enable_nestloop = off as $$
   select target_version, effective_at, identified_external_people_goal, registration_goal,
          unique_external_visitors_goal, marketing_budget_inr
   from targets
@@ -128,7 +150,7 @@ $$;
 -- because a person has no registration campaign before registering.
 create or replace function fn_funnel(p_ws text, p_as_of date, p_campaign text default null,
                                      p_attribution text default 'registration')
-returns jsonb language sql stable as $$
+returns jsonb language sql stable set enable_nestloop = off as $$
   with d as (select * from fn_daily(p_ws, p_as_of) where p_campaign is null or campaign_id = p_campaign),
   ppl as (select * from fn_people(p_ws, p_as_of) where person_type = 'external'),
   ppl_c as (select * from ppl where p_campaign is null or first_campaign_id = p_campaign),
@@ -176,7 +198,7 @@ returns table (
   people bigint, reg_started_people bigint, regs bigint, confirmed bigint, cancelled bigint, waitlisted bigint,
   interested bigint, attendees bigint, opted_out bigint, email_sent bigint, email_opened bigint, email_clicked bigint
 )
-language sql stable as $$
+language sql stable set enable_nestloop = off as $$
   with d as (select * from fn_daily(p_ws, p_as_of)),
   ppl as (select * from fn_people(p_ws, p_as_of) where person_type = 'external'),
   i as (select * from fn_interactions(p_ws, p_as_of) where person_type = 'external'),
@@ -219,7 +241,7 @@ $$;
 create or replace function fn_timeseries(p_ws text, p_as_of date, p_metric text, p_campaign text default null,
                                          p_attribution text default 'registration')
 returns table (day date, value numeric)
-language sql stable as $$
+language sql stable set enable_nestloop = off as $$
   select day, sum(v)::numeric from (
     select activity_date as day,
            case p_metric when 'spend' then marketing_spend_inr when 'sessions' then landing_page_sessions
@@ -255,7 +277,7 @@ $$;
 
 -- Data quality counts used by the analyst and the Method page.
 create or replace function fn_data_quality(p_ws text, p_as_of date)
-returns jsonb language sql stable as $$
+returns jsonb language sql stable set enable_nestloop = off as $$
   select jsonb_build_object(
     'checkin_rows', (select count(*) from checkins where workspace_id = p_ws and occurred_at < fn_cutoff(p_as_of)),
     'checkin_unique_ids', (select count(distinct event_id) from checkins where workspace_id = p_ws and occurred_at < fn_cutoff(p_as_of)),

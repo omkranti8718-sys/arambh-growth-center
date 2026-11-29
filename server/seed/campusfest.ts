@@ -73,6 +73,7 @@ export async function importCampusFest(db: Db, xlsxPath: string, opts: { keepTas
     sheet(wb, 'Check-ins').map((r) => [ws, r.event_id, r.person_id, r.person_name, blank(r.registration_id), blank(r.campaign_id), blank(r.campaign_name), blank(r.owner_name), blank(r.owner_id), serialToIst(r.occurred_at), r.result, r.verification, r.source]));
 
   await seedRules(db, ws);
+  await db.exec('analyze');
   await db.query(`insert into audit_log (workspace_id, actor, action, table_name, row_key, after) values ($1,'system','reset','*',null,$2)`,
     [ws, JSON.stringify({ source: 'Attendee_Dataset.xlsx' })]);
 }
