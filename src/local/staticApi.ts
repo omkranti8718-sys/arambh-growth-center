@@ -6,6 +6,7 @@ import { PGlite, types } from '@electric-sql/pglite';
 import schemaSql from '../../db/schema.sql?raw';
 import functionsSql from '../../db/functions.sql?raw';
 import datasetUrl from '../../data/Attendee_Dataset.xlsx?url';
+import snapshotUrl from '../../snapshot/arambh-db.tar.gz?url';
 import type { Db } from '../../server/db';
 import { setRuntime } from '../../server/runtime';
 import { app } from '../../server/app';
@@ -18,13 +19,17 @@ function getDb(): Promise<Db> {
     const parsers = { [types.DATE]: (v: string) => v, [types.INT8]: (v: string) => Number(v), [types.NUMERIC]: (v: string) => Number(v) };
     // Saved in IndexedDB when the browser allows it; otherwise (private windows, blocked storage)
     // fall back to an in-memory database so the site still works, without keeping edits after reload.
+    // A ready-made database ships with the site, so first load is a download, not a seed.
+    const snapshot = await (await fetch(snapshotUrl)).blob();
+    // Saved in IndexedDB when the browser allows it; otherwise (private windows, blocked storage)
+    // fall back to an in-memory copy so the site still works, without keeping edits after reload.
     let pg: PGlite;
     try {
-      pg = new PGlite('idb://arambh-growth-center', { parsers });
-      await Promise.race([pg.waitReady, new Promise((_, no) => setTimeout(() => no(new Error('idb timeout')), 15000))]);
+      pg = new PGlite('idb://arambh-growth-center-v2', { parsers, loadDataDir: snapshot });
+      await Promise.race([pg.waitReady, new Promise((_, no) => setTimeout(() => no(new Error('idb timeout')), 20000))]);
     } catch (e) {
       console.warn('IndexedDB unavailable, using an in-memory database', e);
-      pg = new PGlite({ parsers });
+      pg = new PGlite({ parsers, loadDataDir: snapshot });
       await pg.waitReady;
     }
     const db: Db = {

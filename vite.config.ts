@@ -7,6 +7,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: { exclude: ['@electric-sql/pglite'] },
   build: { target: 'es2022' },
-  assetsInclude: ['**/*.xlsx'],
+  assetsInclude: ['**/*.xlsx', '**/*.tar.gz'],
   server: { port: 5173, proxy: { '/api': 'http://localhost:8787' } },
 });

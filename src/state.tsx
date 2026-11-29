@@ -39,7 +39,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setWorkspaces(list);
         const w = list.find((x) => x.id === ws) ?? list[0];
         if (w) { setWsRaw(w.id); setAsOfRaw(stored(`agc.asof.${w.id}`, w.default_as_of)); }
-      }).catch(() => { if (!stop && attempt < 30) setTimeout(() => load(attempt + 1), 2000); });
+      }).catch((e) => { console.error('Loading workspaces failed', e); (window as any).__agcLoadError = String(e?.message || e); if (!stop && attempt < 30) setTimeout(() => load(attempt + 1), 2000); });
     };
     load();
     return () => { stop = true; };

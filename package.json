@@ -17,7 +17,7 @@
     "build": "vite build",
     "start": "tsx server/index.ts",
     "build:pages": "VITE_STATIC=1 VITE_BASE=/arambh-growth-center/ vite build",
-    "deploy:pages": "npm run build:pages && touch dist/.nojekyll && gh-pages -d dist -t -m \"Deploy to GitHub Pages\""
+    "deploy:pages": "tsx scripts/build_db_snapshot.ts && npm run build:pages && touch dist/.nojekyll && gh-pages -d dist -t -m \"Deploy to GitHub Pages\""
   },
   "keywords": [],
   "author": "",
