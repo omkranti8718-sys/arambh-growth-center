@@ -8,7 +8,11 @@
   },
   "scripts": {
     "import": "tsx scripts/import_xlsx.ts",
-    "verify": "tsx scripts/verify_baseline.ts"
+    "verify": "tsx scripts/verify_baseline.ts",
+    "dev:api": "tsx watch server/index.ts",
+    "seed": "tsx scripts/seed_all.ts",
+    "generate": "tsx scripts/generate_arambh.ts --seed 2027",
+    "typecheck": "tsc --noEmit -p ."
   },
   "keywords": [],
   "author": "",
@@ -16,10 +20,14 @@
   "type": "module",
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "pg": "^8.23.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

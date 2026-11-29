@@ -49,7 +49,7 @@ export async function getContext(db: Db, ctx: Ctx) {
 }
 
 // ---------------------------------------------------------------- funnel / targets
-export async function getFunnel(db: Db, ctx: Ctx, campaignId?: string | null) {
+async function getFunnelRaw(db: Db, ctx: Ctx, campaignId?: string | null) {
   const [{ f }] = await db.query(`select fn_funnel($1, $2, $3, $4) as f`, [ctx.ws, ctx.asOf, campaignId ?? null, ctx.attribution]);
   const steps = [
     { key: 'landing_page_sessions', label: 'Landing page sessions', value: f.landing_page_sessions, unit: 'events', note: 'Events, not people' },
@@ -104,13 +104,37 @@ const CHANNEL_SHOW: Record<string, { cf?: string; assumed?: number; note?: strin
 
 // Benchmarks are reused a lot; cache them until any data changes.
 let dataVersion = 0;
-let benchCache: { v: number; val: any } | null = null;
-export function bumpDataVersion() { dataVersion++; }
+let benchCache: { v: string; val: any } | null = null;
+export function bumpDataVersion() { dataVersion++; memo.clear(); versionCheck.at = 0; }
+
+// Results are cached per (function, workspace, snapshot, attribution, data version).
+// The data version is the latest audit_log id, read from the database at most once
+// a second, so every server instance sees edits made through any other instance.
+// Entries also expire after 60 seconds to cover edits made outside the app.
+const memo = new Map<string, { at: number; p: Promise<any> }>();
+let versionCheck = { at: 0, v: '' };
+async function currentVersion(db: Db) {
+  if (Date.now() - versionCheck.at < 1000) return versionCheck.v;
+  const [r] = await db.query(`select coalesce(max(id), 0) as v from audit_log`);
+  versionCheck = { at: Date.now(), v: `${r.v}.${dataVersion}` };
+  return versionCheck.v;
+}
+async function cached<T>(name: string, ctx: Ctx, extra: string, fn: () => Promise<T>, db?: Db): Promise<T> {
+  const v = db ? await currentVersion(db) : String(dataVersion);
+  const k = `${name}|${ctx.ws}|${ctx.asOf}|${ctx.attribution}|${extra}|${v}`;
+  const hit = memo.get(k);
+  if (hit && Date.now() - hit.at < 60000) return hit.p;
+  if (memo.size > 500) memo.clear();
+  const p = fn().catch((e) => { memo.delete(k); throw e; });
+  memo.set(k, { at: Date.now(), p });
+  return p;
+}
 
 export async function getBenchmarks(db: Db): Promise<{ byChannel: Record<string, { show_rate: number; source: string }>; overall_show_rate: number; walk_in_share: number; walk_in_source: string; regCurve: { points: number[]; source: string } }> {
-  if (benchCache && benchCache.v === dataVersion) return benchCache.val;
+  const v = await currentVersion(db);
+  if (benchCache && benchCache.v === v) return benchCache.val;
   const val = await computeBenchmarks(db);
-  benchCache = { v: dataVersion, val };
+  benchCache = { v, val };
   return val;
 }
 
@@ -160,7 +184,7 @@ function curveShare(curve: { points: number[] }, f: number) {
 }
 
 // ---------------------------------------------------------------- campaign table
-export async function getCampaignMetrics(db: Db, ctx: Ctx, opts: { withFlags?: boolean } = { withFlags: true }) {
+async function getCampaignMetricsRaw(db: Db, ctx: Ctx, opts: { withFlags?: boolean }) {
   const rows = await db.query(`select * from fn_campaign_metrics($1, $2, $3)`, [ctx.ws, ctx.asOf, ctx.attribution]);
   const bench = await getBenchmarks(db);
   const proj = await projectionByCampaign(db, ctx, rows, bench);
@@ -230,7 +254,7 @@ async function projectionByCampaign(db: Db, ctx: Ctx, rows: any[], bench: Awaite
   return { byCampaign, remaining, eventDate };
 }
 
-export async function getProjection(db: Db, ctx: Ctx, scenario: 'base' | 'low' | 'high' | 'all' = 'all') {
+async function getProjectionRaw(db: Db, ctx: Ctx, scenario: 'base' | 'low' | 'high' | 'all') {
   const rows = await db.query(`select * from fn_campaign_metrics($1, $2, $3)`, [ctx.ws, ctx.asOf, ctx.attribution]);
   const bench = await getBenchmarks(db);
   const p = await projectionByCampaign(db, ctx, rows, bench);
@@ -269,7 +293,7 @@ export async function getProjection(db: Db, ctx: Ctx, scenario: 'base' | 'low' |
 }
 
 // ---------------------------------------------------------------- pacing
-export async function getPacing(db: Db, ctx: Ctx) {
+async function getPacingRaw(db: Db, ctx: Ctx) {
   const w = await getWorkspace(db, ctx.ws);
   const bench = await getBenchmarks(db);
   const eventDate = istDate(w.event_starts_at);
@@ -476,7 +500,7 @@ export async function getFlags(db: Db, ctx: Ctx, campaigns?: any[]) {
 }
 
 // ---------------------------------------------------------------- diagnosis
-export async function getBottlenecks(db: Db, ctx: Ctx) {
+async function getBottlenecksRaw(db: Db, ctx: Ctx) {
   const camps = await getCampaignMetrics(db, ctx, { withFlags: false });
   const overall = await getFunnel(db, ctx);
   const hasAttendance = overall.attended_total > 0;
@@ -521,7 +545,7 @@ export async function comparePeriods(db: Db, ctx: Ctx, metric: string, a: { from
     note: `Periods are inclusive IST dates, capped at the snapshot ${ctx.asOf}. Unattributed change comes from rows with no campaign (for example walk-ins).` };
 }
 
-export async function getInsights(db: Db, ctx: Ctx) {
+async function getInsightsRaw(db: Db, ctx: Ctx) {
   const [camps, funnel, pacing, bottle, proj] = await Promise.all([
     getCampaignMetrics(db, ctx), getFunnel(db, ctx), getPacing(db, ctx), getBottlenecks(db, ctx), getProjection(db, ctx),
   ]);
@@ -657,4 +681,21 @@ export async function getDataQuality(db: Db, ctx: Ctx) {
   const [{ q }] = await db.query(`select fn_data_quality($1, $2) q`, [ctx.ws, ctx.asOf]);
   return { ...q, checkin_duplicate_rows: q.checkin_rows - q.checkin_unique_ids, daily_duplicate_rows: q.daily_rows - q.daily_unique_ids,
     history_duplicate_rows: q.history_rows - q.history_unique_ids, interaction_duplicate_rows: q.interaction_rows - q.interaction_unique_ids };
+}
+
+export function getFunnel(db: Db, ctx: Ctx, campaignId?: string | null): ReturnType<typeof getFunnelRaw> { return cached('getFunnel', ctx, String(campaignId ?? ''), () => getFunnelRaw(db, ctx, campaignId), db); }
+
+export function getPacing(db: Db, ctx: Ctx): ReturnType<typeof getPacingRaw> { return cached('getPacing', ctx, '', () => getPacingRaw(db, ctx), db); }
+
+export function getInsights(db: Db, ctx: Ctx): ReturnType<typeof getInsightsRaw> { return cached('getInsights', ctx, '', () => getInsightsRaw(db, ctx), db); }
+
+export function getBottlenecks(db: Db, ctx: Ctx): ReturnType<typeof getBottlenecksRaw> { return cached('getBottlenecks', ctx, '', () => getBottlenecksRaw(db, ctx), db); }
+
+export function getCampaignMetrics(db: Db, ctx: Ctx, opts: { withFlags?: boolean } = { withFlags: true }): Promise<any[]> {
+  const withFlags = opts.withFlags !== false;
+  return cached('getCampaignMetrics', ctx, String(withFlags), () => getCampaignMetricsRaw(db, ctx, { withFlags }), db);
+}
+
+export function getProjection(db: Db, ctx: Ctx, scenario: 'base' | 'low' | 'high' | 'all' = 'all'): Promise<any> {
+  return cached('getProjection', ctx, scenario, () => getProjectionRaw(db, ctx, scenario), db);
 }
