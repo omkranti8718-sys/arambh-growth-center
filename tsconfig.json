@@ -8,7 +8,19 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "jsx": "react-jsx",
-    "types": ["node"]
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ]
   },
-  "include": ["server", "scripts", "src"]
+  "include": [
+    "server",
+    "scripts",
+    "src"
+  ]
 }

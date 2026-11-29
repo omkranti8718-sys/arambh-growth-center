@@ -419,7 +419,7 @@ export async function getFlags(db: Db, ctx: Ctx, campaigns?: any[]) {
           const v = cpa(c);
           value = v != null && benchCpa ? r2(v / benchCpa) : null;
           n = hasAttendance ? c.attendees : c.regs;
-          detail = `${hasAttendance ? 'Cost per attendee' : 'Cost per projected attendee to date'} Rs ${v ?? 'n/a'} vs ${benchCamp?.campaign_name ?? 'benchmark'} Rs ${benchCpa ?? 'n/a'}`;
+          detail = `${hasAttendance ? 'Cost per attendee' : 'Cost per projected attendee to date'} ₹${v ?? 'n/a'} vs ${benchCamp?.campaign_name ?? 'benchmark'} ₹${benchCpa ?? 'n/a'}`;
           if (benchCamp && benchCamp.campaign_id === c.campaign_id) detail += ' (this is the benchmark)';
           break;
         }
@@ -478,7 +478,7 @@ export async function getFlags(db: Db, ctx: Ctx, campaigns?: any[]) {
           const att = (x: any) => (hasAttendance ? x.attended : x.regs * proShow);
           const spend = locs.reduce((a: number, x: any) => a + Number(x.spend_inr), 0), a = locs.reduce((s: number, x: any) => s + att(x), 0);
           value = a ? r2(spend / a) : null; n = locs.reduce((s: number, x: any) => s + x.regs, 0);
-          detail = `Location spend Rs ${spend} / ${Math.round(a)} ${hasAttendance ? 'attendees' : `projected attendees (regs x ${proShow} show rate, A)`}.`;
+          detail = `Location spend ₹${spend} / ${Math.round(a)} ${hasAttendance ? 'attendees' : `projected attendees (regs x ${proShow} show rate, A)`}.`;
           for (const x of locs) subunitFlags.push({ type: 'location', id: x.location_id, name: `${x.area}: ${x.site_name}`, campaign_id: c.campaign_id, metric: 'cost_per_projected_attendee', value: att(x) ? r2(x.spend_inr / att(x)) : null, ...evalRule({ ...rule, min_sample: 0 }, att(x) ? x.spend_inr / att(x) : null, 1) });
           break;
         }
@@ -551,7 +551,7 @@ async function getInsightsRaw(db: Db, ctx: Ctx) {
   ]);
   const hasAttendance = funnel.attended_total > 0;
   const pct = (x: number | null) => (x == null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
-  const inr = (x: number | null) => (x == null ? 'n/a' : `Rs ${Math.round(x).toLocaleString('en-IN')}`);
+  const inr = (x: number | null) => (x == null ? 'n/a' : `₹${Math.round(x).toLocaleString('en-IN')}`);
   const out: any[] = [];
   const active = camps.filter((c: any) => c.regs >= 30);
 
@@ -642,9 +642,9 @@ export async function simulateReallocation(db: Db, ctx: Ctx, fromId: string, toI
   const lost = amount / ca, gained = amount / cb;
   const proj = await getProjection(db, ctx);
   const warnings: string[] = [];
-  if (a.budget_inr != null && amount > a.budget_inr - a.spend_inr) warnings.push(`Only Rs ${a.budget_inr - a.spend_inr} of ${a.campaign_name}'s budget is unspent, so moving Rs ${amount} needs money that is already spent.`);
+  if (a.budget_inr != null && amount > a.budget_inr - a.spend_inr) warnings.push(`Only ₹${a.budget_inr - a.spend_inr} of ${a.campaign_name}'s budget is unspent, so moving ₹${amount} needs money that is already spent.`);
   if (a.thin_evidence || b.thin_evidence) warnings.push('One campaign has thin evidence (fewer than 30 registrations or 7 active days).');
-  if (amount > b.spend_inr) warnings.push(`The amount is larger than everything ${b.campaign_name} has spent so far (Rs ${b.spend_inr}). Returns will likely fall at that scale, so the linear estimate is optimistic.`);
+  if (amount > b.spend_inr) warnings.push(`The amount is larger than everything ${b.campaign_name} has spent so far (₹${b.spend_inr}). Returns will likely fall at that scale, so the linear estimate is optimistic.`);
   return {
     from: { campaign_id: a.campaign_id, campaign_name: a.campaign_name, marginal_cost_per_attendee: ca, attendees_lost: r2(lost) },
     to: { campaign_id: b.campaign_id, campaign_name: b.campaign_name, marginal_cost_per_attendee: cb, attendees_gained: r2(gained) },

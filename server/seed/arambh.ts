@@ -111,7 +111,8 @@ export async function generateArambh(db: Db, opts: ArambhOptions = {}) {
   const TODAY = d0(today);
   const DEFAULT_TODAY = d0('2026-12-15');
   // When simulating to event day, volumes grow past mid December along the same curves.
-  const growth = (TODAY - d0('2026-08-01')) / (DEFAULT_TODAY - d0('2026-08-01'));
+  const growth = (TODAY - d0('2026-08-01')) / (DEFAULT_TODAY - d0('2026-08-01')); // spend and scans grow linearly
+  const regGrowth = Math.pow(growth, 1.85); // registrations accelerate toward event day (matches the run-rate projection)
 
   await db.query(
     `insert into workspaces (id, name, kind, simulated, description, event_name, history_start, history_end,
@@ -121,7 +122,7 @@ export async function generateArambh(db: Db, opts: ArambhOptions = {}) {
      on conflict (id) do update set history_end=excluded.history_end, default_as_of=excluded.default_as_of,
        description=excluded.description, budget_note=excluded.budget_note`,
     [ws, `Simulated data for our own plan, generated with seed ${seed}. Not real results.`, today, today,
-      'Acquisition budget is Rs 47L across seven campaigns. The Show-up Engine has a separate Rs 5L reserve, so total planned spend is Rs 52L.'],
+      'Acquisition budget is ₹47L across seven campaigns. The Show-up Engine has a separate ₹5L reserve, so total planned spend is ₹52L.'],
   );
   await clearWorkspace(db, ws);
   await db.query(`delete from tasks where workspace_id = $1`, [ws]);
@@ -137,7 +138,7 @@ export async function generateArambh(db: Db, opts: ArambhOptions = {}) {
     ['workspace_id', 'campaign_id', 'campaign_name', 'channel', 'target_audience', 'objective', 'owner_name', 'owner_id', 'created_at', 'planned_start_at', 'planned_end_at', 'bet', 'status', 'budget_inr', 'notes', 'target_regs', 'target_attendees'],
     CAMPS.map((c) => [ws, c.id, c.name, c.channel, c.audience, c.objective, c.owner, c.ownerId, '2026-07-20T10:00:00+05:30',
       c.start + 'T09:00:00+05:30', '2027-02-06T20:00:00+05:30', c.bet, c.status, c.budget,
-      c.id === 'A05' ? 'Held as a separate Rs 5L reserve, outside the Rs 47L acquisition budget.' : null,
+      c.id === 'A05' ? 'Held as a separate ₹5L reserve, outside the ₹47L acquisition budget.' : null,
       PLAN[c.id]?.[0] ?? null, PLAN[c.id]?.[1] ?? null]));
 
   // ---------- sub-units ----------
@@ -247,7 +248,7 @@ export async function generateArambh(db: Db, opts: ArambhOptions = {}) {
     if (c.id === 'A01') {
       const totalW = chapters.reduce((a, ch) => a + ch.weight, 0);
       for (const ch of chapters) {
-        const n = ch.inactive ? int(6, 26) : Math.round((c.regs - 12 * 16) * (ch.weight / (totalW - chapters.filter((x) => x.inactive).reduce((a, x) => a + x.weight, 0))) * growth);
+        const n = ch.inactive ? int(6, 26) : Math.round((c.regs - 12 * 16) * (ch.weight / (totalW - chapters.filter((x) => x.inactive).reduce((a, x) => a + x.weight, 0))) * regGrowth);
         for (let k = 0; k < n; k++) makePerson(c, { type: 'chapter', id: ch.id }, true, curve);
         extra(n, { type: 'chapter', id: ch.id });
       }
@@ -255,19 +256,19 @@ export async function generateArambh(db: Db, opts: ArambhOptions = {}) {
       const totalW = fellows.reduce((a, f) => a + f.weight * Math.max(1, (TODAY - f.start) / (7 * DAY)), 0);
       for (const f of fellows) {
         const weeks = Math.max(1, (TODAY - f.start) / (7 * DAY));
-        const n = Math.round(c.regs * growth * (f.weight * weeks) / totalW);
+        const n = Math.round(c.regs * regGrowth * (f.weight * weeks) / totalW);
         const fc = dayCurve(f.start, 1.1);
         for (let k = 0; k < n; k++) makePerson(c, { type: 'fellow', id: f.id, fake: f.fake && rnd() < 0.75 }, true, fc);
         for (let k = 0; k < Math.round(n * c.extraIdent); k++) makePerson(c, { type: 'fellow', id: f.id }, false, fc);
       }
     } else if (c.id === 'A06') {
       for (const l of LOCATIONS) {
-        const n = Math.round(l[4] * 0.8 * growth);
+        const n = Math.round(l[4] * 0.8 * regGrowth);
         for (let k = 0; k < n; k++) makePerson(c, { type: 'location', id: l[0] }, true, curve);
         extra(n, { type: 'location', id: l[0] });
       }
     } else {
-      const n = Math.round(c.regs * growth);
+      const n = Math.round(c.regs * regGrowth);
       for (let k = 0; k < n; k++) makePerson(c, { type: null, id: null }, true, curve);
       extra(n, { type: null, id: null });
     }
@@ -317,12 +318,14 @@ export async function generateArambh(db: Db, opts: ArambhOptions = {}) {
     if (startMs > TODAY) continue;
     const curve = dayCurve(startMs, c.id === 'A07' ? 0.6 : c.curve * 0.8); // paid social spends early and fast
     const total = Math.round((c.id === 'A06' ? locSpend : c.spend) * growth);
-    const shares = curve.days.map((_, i) => curve.cum[i] - (i ? curve.cum[i - 1] : 0));
-    let left = total;
+    // Random daily weights along the curve, normalised so the days add up exactly to the total.
+    const raw = curve.days.map((_, i) => (curve.cum[i] - (i ? curve.cum[i - 1] : 0)) * between(0.7, 1.3));
+    const rawSum = raw.reduce((a, b) => a + b, 0);
+    const amounts = raw.map((w) => Math.round((total * w) / rawSum / 100) * 100);
+    amounts[amounts.length - 1] += total - amounts.reduce((a, b) => a + b, 0);
     curve.days.forEach((day, i) => {
       const id = daily.get(c.id + '|' + dateOf(day)) ?? { identified: 0, starts: 0 };
-      const spend = i === curve.days.length - 1 ? left : Math.round(total * shares[i] * between(0.7, 1.3) / 100) * 100;
-      left -= spend;
+      const spend = amounts[i];
       const sessions = Math.round((id.identified / 0.14) * between(0.85, 1.15)) + (c.id === 'A05' ? 0 : int(5, 25));
       const imprMult = c.channel === 'paid_social' ? 55 : c.channel === 'offline_pr' ? 12 : 25;
       const impressions = Math.round(sessions * imprMult * between(0.8, 1.2));

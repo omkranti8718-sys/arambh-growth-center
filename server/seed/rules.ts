@@ -27,7 +27,7 @@ const ARAMBH_RULES: Rule[] = [
   ['showup_lift', 'Show-up lift vs holdout (points)', 'A05', 'showup_lift_pts', 'higher_better', 5, 2, 30,
     'Lift of 5 points or more: roll out to all', '2 to 5 points: change message or channel', 'Below 2 points: move budget'],
   ['pro_location_cpa', 'Cost per projected attendee by location', 'A06', 'cost_per_projected_attendee', 'lower_better', 800, 1500, 30,
-    'Below Rs 800: double the location', 'Rs 800 to 1,500: change creative or timing', 'Above Rs 1,500: stop the location'],
+    'Below ₹800: double the location', '₹800 to 1,500: change creative or timing', 'Above ₹1,500: stop the location'],
   ['cpa_vs_chapters', 'Cost per projected attendee vs Chapters', 'A07', 'cpa_ratio_vs_benchmark', 'lower_better', 1.5, 3, 30,
     'Within 1.5x of Chapters: scale', '1.5x to 3x: change', 'Above 3x: stop'],
   ['cpa_vs_chapters', 'Cost per projected attendee vs Chapters', 'A08', 'cpa_ratio_vs_benchmark', 'lower_better', 1.5, 3, 30,

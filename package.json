@@ -12,7 +12,10 @@
     "dev:api": "tsx watch server/index.ts",
     "seed": "tsx scripts/seed_all.ts",
     "generate": "tsx scripts/generate_arambh.ts --seed 2027",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "dev": "concurrently -n api,web -c blue,gray \"tsx watch server/index.ts\" \"vite\"",
+    "build": "vite build",
+    "start": "tsx server/index.ts"
   },
   "keywords": [],
   "author": "",
@@ -23,12 +26,23 @@
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23",
     "pg": "^8.23.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0",
+    "recharts": "^2.13.3",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.1.11",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "tailwindcss": "^4.1.11",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^6.0.7"
   }
 }
